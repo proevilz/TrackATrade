@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: TrackATrade
+## Notes: A daily log of completed player trades and money received. Open with /trackatrade.
+## Author: proevilz
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## SavedVariablesPerCharacter: TrackATradeDB
+
+Export.lua
+History.lua
+Settings.lua
+Panel.lua
+TrackATrade.lua
