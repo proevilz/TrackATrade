@@ -1,13 +1,25 @@
+![An emerald trade ledger on a market stall beside a stack of coins](docs/assets/banner.jpg)
+
 # TrackATrade
 
-TrackATrade keeps a daily log of completed player trades. Each row shows the time, the other player and the money you received. Item-only trades appear as 0c. History and window settings are saved per character.
+Keep a daily log of who you traded with and how much money you received. Open it from the minimap or type `/trackatrade`.
 
-- Click the minimap icon or type `/trackatrade` to toggle the log.
-- Use the arrows to browse days. The footer shows the total for the selected day.
-- Right-click a trade to whisper the player, copy their name or delete the entry.
-- Unlock the window to move it by its header or resize it from the bottom-right corner.
-- Click the cog or type `/trackatrade settings` to clear a day, clear the character's history or reset the window layout.
+![Six completed trades with a daily total of 11g 55s](docs/assets/daily-log.png)
 
-The earlier `/tradetracker` command also works.
+## Trade history
 
-In settings, **Copy day CSV** and **Copy all CSV** copy the selected data to the clipboard. If the client limits clipboard access, press Cmd+C or Ctrl+C in the selected export field. Each row contains a UTC timestamp, the trade partner and the amount received in copper (10,000 copper = 1 gold).
+Each completed trade shows the time, the other player’s name, and the money you received. A trade where you received no money shows up as **0c**. History is saved separately for each character.
+
+- Use the arrows to browse earlier days. The total at the bottom updates as you go.
+- Right-click a trade to whisper the player, copy their name, or delete the entry.
+- Click the lock to move the window by its title bar or resize it from the bottom-right corner.
+
+![The day selector, right-click menu, and daily total](docs/assets/trade-actions.png)
+
+## Settings and export
+
+Click the cog or type `/trackatrade settings`. Choose **Copy day CSV** or **Copy all CSV** to paste trades into a spreadsheet. Each row includes the time in UTC, the player’s name, and the amount received in copper. If a copy window opens, press **Ctrl+C** or **Cmd+C**.
+
+You can also clear one day, clear this character’s history, or reset the window layout. The older `/tradetracker` command still works.
+
+![Settings for copying trades as CSV and clearing saved trades](docs/assets/settings-export.png)
