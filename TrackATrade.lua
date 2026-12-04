@@ -60,6 +60,29 @@ local function TradePartner()
     if player ~= "" and player ~= UNKNOWNOBJECT then return player end
 end
 
+local function ReadSlots(items, direction, getInfo, getLink)
+    for slot = 1, MAX_TRADABLE_ITEMS do
+        local name, icon, quantity = getInfo(slot)
+        local link = getLink(slot)
+        if name or link then
+            items[#items + 1] = {
+                direction = direction, name = name, link = link,
+                icon = icon, quantity = quantity or 1,
+            }
+        end
+    end
+end
+
+local function SnapshotTrade()
+    pending.player = pending.player or TradePartner()
+    pending.paid = GetTargetTradeMoney() or 0
+    pending.given = GetPlayerTradeMoney() or 0
+    local items = {}
+    ReadSlots(items, "Received", GetTradeTargetItemInfo, GetTradeTargetItemLink)
+    ReadSlots(items, "Gave", GetTradePlayerItemInfo, GetTradePlayerItemLink)
+    pending.items = items
+end
+
 local function Initialize()
     TrackATradeDB = TrackATradeDB or {}
     db = TrackATradeDB
@@ -73,6 +96,9 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("TRADE_SHOW")
 events:RegisterEvent("TRADE_MONEY_CHANGED")
 events:RegisterEvent("TRADE_ACCEPT_UPDATE")
+events:RegisterEvent("TRADE_UPDATE")
+events:RegisterEvent("TRADE_PLAYER_ITEM_CHANGED")
+events:RegisterEvent("TRADE_TARGET_ITEM_CHANGED")
 events:RegisterEvent("TRADE_CLOSED")
 events:RegisterEvent("UI_INFO_MESSAGE")
 
@@ -92,16 +118,13 @@ events:SetScript("OnEvent", function(self, event, first, second)
     elseif not db then
         return
     elseif event == "TRADE_SHOW" then
-        pending = {
-            player = TradePartner(),
-            paid = GetTargetTradeMoney() or 0,
-        }
+        pending = {}
+        SnapshotTrade()
     elseif not pending then
         return
-    elseif event == "TRADE_MONEY_CHANGED" or event == "TRADE_ACCEPT_UPDATE" then
-        if pending.closed then return end
-        pending.player = pending.player or TradePartner()
-        pending.paid = GetTargetTradeMoney() or 0
+    elseif event == "TRADE_MONEY_CHANGED" or event == "TRADE_ACCEPT_UPDATE" or event == "TRADE_UPDATE"
+        or event == "TRADE_PLAYER_ITEM_CHANGED" or event == "TRADE_TARGET_ITEM_CHANGED" then
+        if not pending.closed then SnapshotTrade() end
     elseif event == "TRADE_CLOSED" then
         -- The success message can arrive after the trade window clears its fields.
         pending.closed = true
@@ -111,7 +134,9 @@ events:SetScript("OnEvent", function(self, event, first, second)
             local completed = pending
             pending = nil
             if not completed.player then return end
-            history:Record({ time = time(), player = completed.player, paid = completed.paid })
+            completed.closed = nil
+            completed.time = time()
+            history:Record(completed)
             if panel:IsShown() then panel:Refresh() end
         elseif message == ERR_TRADE_CANCELLED then
             pending = nil

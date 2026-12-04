@@ -7,17 +7,18 @@ History.__index = History
 local function AddToDay(history, key, trade)
     local group = history.groups[key]
     if not group then
-        group = { trades = {}, total = 0 }
+        group = { trades = {}, total = 0, given = 0 }
         history.groups[key] = group
         history.days[#history.days + 1] = key
     end
     group.trades[#group.trades + 1] = trade
     group.total = group.total + trade.paid
+    group.given = group.given + (trade.given or 0)
 end
 
 function History:Rebuild(today)
     self.today = today
-    self.groups = { [today] = { trades = {}, total = 0 } }
+    self.groups = { [today] = { trades = {}, total = 0, given = 0 } }
     self.days = {}
     for _, trade in ipairs(self.trades) do
         AddToDay(self, date("%Y-%m-%d", trade.time), trade)

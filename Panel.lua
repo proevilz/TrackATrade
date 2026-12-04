@@ -51,6 +51,13 @@ local function Money(copper)
     return table.concat(parts, " ")
 end
 
+local function TradeMoney(received, given)
+    if not given or given == 0 then return Money(received) end
+    local outgoing = "-" .. Money(given)
+    if received == 0 then return outgoing end
+    return Money(received) .. " / " .. outgoing
+end
+
 local function Label(parent, content, x, y, width, size, align)
     local label = parent:CreateFontString(nil, "OVERLAY")
     label:SetFont(FONT, size, "OUTLINE")
@@ -282,6 +289,92 @@ function Tracker.CreatePanel(db, history)
     local shownDay, selectedIndex
     local measuredEntries, measuredCount, nameWidth, paymentWidth
     local amountWidth = 0
+    local ICON_SIZE, ICON_STEP = 15, 17
+    local function ItemTooltip(button)
+        local item = button.item
+        GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+        if item.link then
+            GameTooltip:SetHyperlink(item.link)
+        else
+            GameTooltip:SetText(item.name)
+        end
+        GameTooltip:AddLine(item.direction .. " ×" .. item.quantity, 1, 1, 1)
+        GameTooltip:Show()
+    end
+
+    local function ItemButton(row)
+        local button = CreateFrame("Button", nil, row)
+        button:SetSize(ICON_SIZE, ICON_SIZE)
+        button.icon = button:CreateTexture(nil, "ARTWORK")
+        button.icon:SetAllPoints()
+        button.count = Label(button, "", 0, 0, nil, 8, "RIGHT")
+        button.count:ClearAllPoints()
+        button.count:SetPoint("BOTTOMRIGHT")
+        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        button:SetScript("OnClick", function(self, mouse)
+            if mouse == "RightButton" then
+                OpenTradeMenu(row)
+            elseif self.item.link and IsModifiedClick("CHATLINK") then
+                ChatFrameUtil.InsertLink(self.item.link)
+            end
+        end)
+        button:SetScript("OnEnter", ItemTooltip)
+        local function HideTooltip(self)
+            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        end
+        button:SetScript("OnLeave", HideTooltip)
+        button:SetScript("OnHide", HideTooltip)
+        button:EnableMouseWheel(true)
+        button:SetScript("OnMouseWheel", wheelScroll)
+        return button
+    end
+
+    local function DrawItems(row)
+        local items = row.trade.items
+        local n = items and #items or 0
+        if n == 0 and not row.icons then return end
+        row.icons = row.icons or {}
+        local space = content:GetWidth() - NAME_LEFT - AMOUNT_RIGHT - COLUMN_GAP - amountWidth
+        local slots = math.max(1, math.floor((space - 26) / ICON_STEP))
+        local overflow = n > slots
+        local capacity = math.max(1, slots - (overflow and 1 or 0))
+        local pages = math.max(1, math.ceil(n / capacity))
+        row.itemPage = math.min(row.itemPage or 1, pages)
+        local start = (row.itemPage - 1) * capacity
+        local count = math.min(capacity, n - start)
+        local reserved = (count + (overflow and 1 or 0)) * ICON_STEP
+        row.player:SetPoint("RIGHT", row.paid, "LEFT", -COLUMN_GAP - reserved, 0)
+        local x = NAME_LEFT + math.min(row.player:GetUnboundedStringWidth(), space - reserved) + 2
+        for i = 1, count do
+            local button = row.icons[i] or ItemButton(row)
+            row.icons[i] = button
+            button.item = items[start + i]
+            button:SetPoint("LEFT", x, 0)
+            button.icon:SetTexture(button.item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            button.count:SetText(button.item.quantity > 1 and button.item.quantity or "")
+            button:Show()
+            if GameTooltip:IsOwned(button) then ItemTooltip(button) end
+            x = x + ICON_STEP
+        end
+        for i = count + 1, #row.icons do row.icons[i]:Hide() end
+        if overflow then
+            if not row.more then
+                row.more = CreateFrame("Button", nil, row)
+                row.more:SetSize(ICON_SIZE, ICON_SIZE)
+                Label(row.more, "›", 2, 0, nil, 13)
+                row.more:SetScript("OnClick", function()
+                    row.itemPage = row.itemPage % row.itemPages + 1
+                    DrawItems(row)
+                end)
+            end
+            row.itemPages = pages
+            row.more:SetPoint("LEFT", x, 0)
+            row.more:Show()
+        elseif row.more then
+            row.more:Hide()
+        end
+    end
+
     local function Draw(offset)
         local first = math.floor(offset / ROW_HEIGHT) + 1
         local count = math.min(#entries - first + 1, math.ceil(list:GetHeight() / ROW_HEIGHT) + 1)
@@ -290,6 +383,7 @@ function Tracker.CreatePanel(db, history)
             local trade = entries[#entries - index + 1]
             local row = rows[i] or CreateRow()
             rows[i] = row
+            if row.trade ~= trade then row.itemPage = 1 end
             local y = -(index - 1) * ROW_HEIGHT
             row:SetPoint("TOPLEFT", 0, y)
             row:SetPoint("TOPRIGHT", 0, y)
@@ -300,7 +394,8 @@ function Tracker.CreatePanel(db, history)
             row.player:SetText(trade.player)
             row.player:SetTextColor(1, latest and 0.82 or 1, latest and 0.26 or 1)
             row.paid:SetWidth(amountWidth)
-            row.paid:SetText(Money(trade.paid))
+            row.paid:SetText(TradeMoney(trade.paid, trade.given))
+            DrawItems(row)
         end
         for i = math.max(1, count + 1), #rows do rows[i]:Hide() end
     end
@@ -358,7 +453,7 @@ function Tracker.CreatePanel(db, history)
         older:SetAlpha(index < #days and 1 or 0.25)
         newer:SetEnabled(index > 1)
         newer:SetAlpha(index > 1 and 1 or 0.25)
-        local totalText = Money(group.total)
+        local totalText = TradeMoney(group.total, group.given)
         footerDate:SetText(caption .. " total")
         footerPaid:SetText(totalText)
         empty:SetText(#history.trades == 0 and "No completed trades yet" or "No trades today")
@@ -371,13 +466,13 @@ function Tracker.CreatePanel(db, history)
             local trade = entries[i]
             measure:SetText(trade.player)
             nameWidth = math.max(nameWidth, measure:GetUnboundedStringWidth())
-            measure:SetText(Money(trade.paid))
+            measure:SetText(TradeMoney(trade.paid, trade.given))
             paymentWidth = math.max(paymentWidth, measure:GetUnboundedStringWidth())
         end
         measuredCount = #entries
         measure:SetText(totalText)
         amountWidth = math.ceil(math.max(paymentWidth, measure:GetUnboundedStringWidth())) + 4
-        local fittedWidth = LIST_INSETS + NAME_LEFT + nameWidth + COLUMN_GAP + amountWidth + AMOUNT_RIGHT + 4
+        local fittedWidth = LIST_INSETS + NAME_LEFT + math.max(nameWidth, 26 + 2 * ICON_STEP) + COLUMN_GAP + amountWidth + AMOUNT_RIGHT + 4
         maxWidth = math.max(MIN_WIDTH, UIParent:GetWidth() - 16)
         minWidth = math.min(maxWidth, math.max(MIN_WIDTH, math.ceil(fittedWidth)))
         maxHeight = math.max(MIN_HEIGHT, UIParent:GetHeight() - 16)

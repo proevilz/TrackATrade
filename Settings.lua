@@ -67,11 +67,25 @@ function Tracker.CreateSettings(panel, savedTrades, deleteTrades, getDay, resetW
             deleteTrades(selected)
         end)
     end
+    local function ExportItems(items, direction)
+        local values = {}
+        for _, item in ipairs(items or {}) do
+            if item.direction == direction then
+                local name = item.name or item.link
+                values[#values + 1] = ("%s ×%d"):format(name, item.quantity)
+            end
+        end
+        return Tracker.CSVField(table.concat(values, "; "))
+    end
+
     local function ExportTrades(trades)
         if #trades == 0 then return end
-        local rows = { "timestamp_utc,player,received_copper" }
+        local rows = { "timestamp_utc,player,received_copper,given_copper,received_items,given_items" }
         for _, trade in ipairs(trades) do
-            rows[#rows + 1] = ("%s,%s,%d"):format(date("!%Y-%m-%dT%H:%M:%SZ", trade.time), Tracker.CSVField(trade.player), trade.paid)
+            rows[#rows + 1] = table.concat({
+                date("!%Y-%m-%dT%H:%M:%SZ", trade.time), Tracker.CSVField(trade.player), trade.paid,
+                trade.given or "", ExportItems(trade.items, "Received"), ExportItems(trade.items, "Gave"),
+            }, ",")
         end
         Tracker.ShowExport(window, "Trade data (CSV)", table.concat(rows, "\r\n"))
     end
